@@ -1,11 +1,45 @@
 type Query {
-  environments(projectId: String!): QueryEnvironmentConnection!
+  deployment(id: String!): Deployment!
+  domains(
+    environmentId: String!
+    projectId: String!
+    serviceId: String!
+  ): AllDomains!
+  environment(id: String!, projectId: String): Environment
+  serviceInstance(environmentId: String!, serviceId: String!): ServiceInstance
+  environments(
+    after: String
+    before: String
+    first: Int
+    isEphemeral: Boolean
+    last: Int
+    projectId: String!
+  ): QueryEnvironmentConnection!
   service(id: String!): Service!
+}
+
+input ServiceInstanceUpdateInput {
+  source: ServiceSourceInput
+}
+
+input ServiceSourceInput {
+  image: String
+  repo: String
 }
 
 type Mutation {
   environmentDelete(id: String!): Boolean!
   environmentCreate(input: EnvironmentCreateInput!): Environment!
+  serviceInstanceDeployV2(
+    commitSha: String
+    environmentId: String!
+    serviceId: String!
+  ): String!
+  serviceInstanceUpdate(
+    environmentId: String
+    input: ServiceInstanceUpdateInput!
+    serviceId: String!
+  ): Boolean!
   variableCollectionUpsert(input: VariableCollectionUpsertInput): Boolean!
   deploymentTriggerUpdate(
     id: String!
@@ -58,6 +92,7 @@ type QueryEnvironmentConnectionEdge {
 type Environment {
   id: ID!
   name: String!
+  projectId: String!
   createdAt: String!
   deployments: EnvironmentDeploymentsConnection!
   serviceInstances: EnvironmentServiceInstancesConnection!
@@ -88,11 +123,11 @@ type DeploymentTrigger {
 }
 
 type EnvironmentDeploymentsConnection {
-  edges: [EnvironmentDeploymentsEdge!]!
+  edges: [EnvironmentDeploymentsConnectionEdge!]!
   pageInfo: PageInfo!
 }
 
-type EnvironmentDeploymentsEdge {
+type EnvironmentDeploymentsConnectionEdge {
   cursor: String!
   node: Deployment!
 }
@@ -100,6 +135,9 @@ type EnvironmentDeploymentsEdge {
 type Deployment {
   id: ID!
   status: String!
+  createdAt: String
+  staticUrl: String
+  url: String
 }
 
 type EnvironmentServiceInstancesConnection {
@@ -114,9 +152,16 @@ type EnvironmentServiceInstancesConnectionEdge {
 
 type ServiceInstance {
   id: ID!
+  environmentId: String!
   serviceId: String!
   domains: AllDomains!
+  source: ServiceSource
   startCommand: String!
+}
+
+type ServiceSource {
+  image: String
+  repo: String
 }
 
 type AllDomains {

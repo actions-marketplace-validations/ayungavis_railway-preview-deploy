@@ -53289,7 +53289,7 @@ var __importStar = (this && this.__importStar) || function (mod) {
     return result;
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.IS_CLEANUP = exports.REUSE_PREVIEW_ENVIRONMENT = exports.BRANCH_NAME = exports.IGNORE_SERVICE_REDEPLOY = exports.API_SERVICE_NAME = exports.ENVIRONMENT_VARIABLES = exports.PREVIEW_ENVIRONMENT_NAME = exports.PROJECT_ENVIRONMENT_ID = exports.PROJECT_ENVIRONMENT_NAME = exports.PROJECT_ID = exports.RAILWAY_ENDPOINT = void 0;
+exports.IS_CLEANUP = exports.REUSE_PREVIEW_ENVIRONMENT = exports.UPDATE_DEPLOYMENT_TRIGGERS = exports.BRANCH_NAME = exports.COMMIT_SHA = exports.IMAGE_REF = exports.DEPLOYMENT_MODE = exports.IGNORE_SERVICE_REDEPLOY = exports.API_SERVICE_NAME = exports.ENVIRONMENT_VARIABLES = exports.PREVIEW_ENVIRONMENT_NAME = exports.PROJECT_ENVIRONMENT_ID = exports.PROJECT_ENVIRONMENT_NAME = exports.PROJECT_ID = exports.RAILWAY_ENDPOINT = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 exports.RAILWAY_ENDPOINT = 'https://backboard.railway.app/graphql/v2';
 // Action inputs
@@ -53300,7 +53300,11 @@ exports.PREVIEW_ENVIRONMENT_NAME = core.getInput('preview_environment_name');
 exports.ENVIRONMENT_VARIABLES = core.getInput('environment_variables');
 exports.API_SERVICE_NAME = core.getInput('api_service_name');
 exports.IGNORE_SERVICE_REDEPLOY = core.getInput('ignore_service_redeploy');
+exports.DEPLOYMENT_MODE = core.getInput('deployment_mode') || 'commit';
+exports.IMAGE_REF = core.getInput('image_ref');
+exports.COMMIT_SHA = core.getInput('commit_sha');
 exports.BRANCH_NAME = core.getInput('branch_name');
+exports.UPDATE_DEPLOYMENT_TRIGGERS = core.getInput('update_deployment_triggers') || 'false';
 exports.REUSE_PREVIEW_ENVIRONMENT = core.getInput('reuse_preview_environment') || 'true';
 exports.IS_CLEANUP = core.getInput('cleanup') || 'false';
 
@@ -53361,7 +53365,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.GetServiceDocument = exports.GetEnvironmentsDocument = exports.VariableCollectionUpsertDocument = exports.ServiceInstanceRedeployDocument = exports.DeploymentTriggerUpdateDocument = exports.DeleteEnvironmentDocument = exports.CreateEnvironmentDocument = void 0;
+exports.GetServiceDocument = exports.GetServiceInstanceDocument = exports.GetEnvironmentsDocument = exports.GetEnvironmentDocument = exports.GetDomainsDocument = exports.GetDeploymentDocument = exports.VariableCollectionUpsertDocument = exports.ServiceInstanceUpdateDocument = exports.ServiceInstanceRedeployDocument = exports.ServiceInstanceDeployV2Document = exports.DeploymentTriggerUpdateDocument = exports.DeleteEnvironmentDocument = exports.CreateEnvironmentDocument = void 0;
 exports.getSdk = getSdk;
 const graphql_tag_1 = __importDefault(__nccwpck_require__(8435));
 exports.CreateEnvironmentDocument = (0, graphql_tag_1.default) `
@@ -53409,9 +53413,27 @@ exports.DeploymentTriggerUpdateDocument = (0, graphql_tag_1.default) `
   }
 }
     `;
+exports.ServiceInstanceDeployV2Document = (0, graphql_tag_1.default) `
+    mutation ServiceInstanceDeployV2($commitSha: String, $environmentId: String!, $serviceId: String!) {
+  serviceInstanceDeployV2(
+    commitSha: $commitSha
+    environmentId: $environmentId
+    serviceId: $serviceId
+  )
+}
+    `;
 exports.ServiceInstanceRedeployDocument = (0, graphql_tag_1.default) `
     mutation ServiceInstanceRedeploy($environmentId: String!, $serviceId: String!) {
   serviceInstanceRedeploy(environmentId: $environmentId, serviceId: $serviceId)
+}
+    `;
+exports.ServiceInstanceUpdateDocument = (0, graphql_tag_1.default) `
+    mutation ServiceInstanceUpdate($environmentId: String, $input: ServiceInstanceUpdateInput!, $serviceId: String!) {
+  serviceInstanceUpdate(
+    environmentId: $environmentId
+    input: $input
+    serviceId: $serviceId
+  )
 }
     `;
 exports.VariableCollectionUpsertDocument = (0, graphql_tag_1.default) `
@@ -53419,36 +53441,97 @@ exports.VariableCollectionUpsertDocument = (0, graphql_tag_1.default) `
   variableCollectionUpsert(input: $input)
 }
     `;
+exports.GetDeploymentDocument = (0, graphql_tag_1.default) `
+    query GetDeployment($id: String!) {
+  deployment(id: $id) {
+    id
+    status
+    createdAt
+    staticUrl
+    url
+  }
+}
+    `;
+exports.GetDomainsDocument = (0, graphql_tag_1.default) `
+    query GetDomains($environmentId: String!, $projectId: String!, $serviceId: String!) {
+  domains(
+    environmentId: $environmentId
+    projectId: $projectId
+    serviceId: $serviceId
+  ) {
+    serviceDomains {
+      id
+      domain
+      suffix
+      targetPort
+    }
+    customDomains {
+      id
+      domain
+      targetPort
+    }
+  }
+}
+    `;
+exports.GetEnvironmentDocument = (0, graphql_tag_1.default) `
+    query GetEnvironment($id: String!, $projectId: String) {
+  environment(id: $id, projectId: $projectId) {
+    id
+    name
+    projectId
+    deploymentTriggers {
+      edges {
+        node {
+          id
+          environmentId
+          branch
+          projectId
+        }
+      }
+    }
+    serviceInstances {
+      edges {
+        node {
+          id
+          domains {
+            serviceDomains {
+              domain
+              id
+            }
+          }
+          serviceId
+        }
+      }
+    }
+  }
+}
+    `;
 exports.GetEnvironmentsDocument = (0, graphql_tag_1.default) `
-    query GetEnvironments($projectId: String!) {
-  environments(projectId: $projectId) {
+    query GetEnvironments($after: String, $first: Int, $projectId: String!) {
+  environments(after: $after, first: $first, projectId: $projectId) {
     edges {
       node {
         id
         name
-        deployments {
-          edges {
-            node {
-              id
-              status
-            }
-          }
-        }
-        serviceInstances {
-          edges {
-            node {
-              id
-              domains {
-                serviceDomains {
-                  domain
-                  id
-                }
-              }
-              serviceId
-            }
-          }
-        }
+        projectId
       }
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+    `;
+exports.GetServiceInstanceDocument = (0, graphql_tag_1.default) `
+    query GetServiceInstance($environmentId: String!, $serviceId: String!) {
+  serviceInstance(environmentId: $environmentId, serviceId: $serviceId) {
+    id
+    environmentId
+    serviceId
+    source {
+      image
+      repo
     }
   }
 }
@@ -53472,14 +53555,32 @@ function getSdk(client, withWrapper = defaultWrapper) {
         DeploymentTriggerUpdate(variables, requestHeaders) {
             return withWrapper((wrappedRequestHeaders) => client.request(exports.DeploymentTriggerUpdateDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'DeploymentTriggerUpdate', 'mutation', variables);
         },
+        ServiceInstanceDeployV2(variables, requestHeaders) {
+            return withWrapper((wrappedRequestHeaders) => client.request(exports.ServiceInstanceDeployV2Document, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'ServiceInstanceDeployV2', 'mutation', variables);
+        },
         ServiceInstanceRedeploy(variables, requestHeaders) {
             return withWrapper((wrappedRequestHeaders) => client.request(exports.ServiceInstanceRedeployDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'ServiceInstanceRedeploy', 'mutation', variables);
+        },
+        ServiceInstanceUpdate(variables, requestHeaders) {
+            return withWrapper((wrappedRequestHeaders) => client.request(exports.ServiceInstanceUpdateDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'ServiceInstanceUpdate', 'mutation', variables);
         },
         VariableCollectionUpsert(variables, requestHeaders) {
             return withWrapper((wrappedRequestHeaders) => client.request(exports.VariableCollectionUpsertDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'VariableCollectionUpsert', 'mutation', variables);
         },
+        GetDeployment(variables, requestHeaders) {
+            return withWrapper((wrappedRequestHeaders) => client.request(exports.GetDeploymentDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'GetDeployment', 'query', variables);
+        },
+        GetDomains(variables, requestHeaders) {
+            return withWrapper((wrappedRequestHeaders) => client.request(exports.GetDomainsDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'GetDomains', 'query', variables);
+        },
+        GetEnvironment(variables, requestHeaders) {
+            return withWrapper((wrappedRequestHeaders) => client.request(exports.GetEnvironmentDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'GetEnvironment', 'query', variables);
+        },
         GetEnvironments(variables, requestHeaders) {
             return withWrapper((wrappedRequestHeaders) => client.request(exports.GetEnvironmentsDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'GetEnvironments', 'query', variables);
+        },
+        GetServiceInstance(variables, requestHeaders) {
+            return withWrapper((wrappedRequestHeaders) => client.request(exports.GetServiceInstanceDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'GetServiceInstance', 'query', variables);
         },
         GetService(variables, requestHeaders) {
             return withWrapper((wrappedRequestHeaders) => client.request(exports.GetServiceDocument, variables, { ...requestHeaders, ...wrappedRequestHeaders }), 'GetService', 'query', variables);
@@ -53490,48 +53591,177 @@ function getSdk(client, withWrapper = defaultWrapper) {
 
 /***/ }),
 
-/***/ 995:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+/***/ 8249:
+/***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
 
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.redeployAllServices = void 0;
-const core = __importStar(__nccwpck_require__(2186));
-const service_instance_redeploy_1 = __nccwpck_require__(9721);
-const redeployAllServices = async ({ environmentId, serviceIds }) => {
-    try {
-        const redeployPromises = serviceIds.map(async (serviceId) => await (0, service_instance_redeploy_1.serviceInstanceRedeploy)({ environmentId, serviceId }));
-        await Promise.all(redeployPromises);
+exports.classifyServiceSource = void 0;
+const classifyServiceSource = (source) => {
+    const hasImage = Boolean(source?.image);
+    const hasRepository = Boolean(source?.repo);
+    if (hasImage === hasRepository) {
+        return 'unknown';
     }
-    catch (error) {
-        core.setFailed(`Failed to redeploy all services: ${error.message}`);
-    }
+    return hasImage ? 'image' : 'repository';
 };
-exports.redeployAllServices = redeployAllServices;
+exports.classifyServiceSource = classifyServiceSource;
+
+
+/***/ }),
+
+/***/ 6729:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.findPreviewEnvironment = exports.resolveSourceEnvironment = void 0;
+const resolveSourceEnvironment = (environments, { projectId, environmentId, environmentName }) => {
+    if (!environmentId && !environmentName) {
+        throw new Error('Either environment_id or environment_name must be provided');
+    }
+    if (environmentId) {
+        const environment = environments.find(({ id }) => id === environmentId);
+        if (!environment || environment.projectId !== projectId) {
+            throw new Error(`Environment not found in project: ${environmentId}`);
+        }
+        return environment;
+    }
+    const matchingEnvironments = environments.filter(({ name, projectId: environmentProjectId }) => name === environmentName && environmentProjectId === projectId);
+    if (matchingEnvironments.length === 0) {
+        throw new Error(`Environment not found: ${environmentName}`);
+    }
+    if (matchingEnvironments.length > 1) {
+        throw new Error(`Multiple environments found: ${environmentName}`);
+    }
+    return matchingEnvironments[0];
+};
+exports.resolveSourceEnvironment = resolveSourceEnvironment;
+const findPreviewEnvironment = (environments, previewEnvironmentName, sourceEnvironment) => {
+    if (!previewEnvironmentName) {
+        throw new Error('preview_environment_name must be provided');
+    }
+    if (previewEnvironmentName === sourceEnvironment.name) {
+        throw new Error('preview_environment_name must differ from the source environment');
+    }
+    const matchingEnvironments = environments.filter(({ name, projectId }) => name === previewEnvironmentName &&
+        projectId === sourceEnvironment.projectId);
+    if (matchingEnvironments.length > 1) {
+        throw new Error(`Multiple environments found: ${previewEnvironmentName}`);
+    }
+    const previewEnvironment = matchingEnvironments[0];
+    if (previewEnvironment?.id === sourceEnvironment.id) {
+        throw new Error('preview_environment_name must not target the source environment');
+    }
+    return previewEnvironment;
+};
+exports.findPreviewEnvironment = findPreviewEnvironment;
+
+
+/***/ }),
+
+/***/ 3161:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getServiceDeploymentTargets = void 0;
+const classify_service_source_1 = __nccwpck_require__(8249);
+const get_service_1 = __nccwpck_require__(5304);
+const get_service_instance_1 = __nccwpck_require__(7580);
+const getServiceDeploymentTargets = async ({ environmentId, serviceInstances, ignoredServices, apiServiceName }) => {
+    const serviceIds = [];
+    let apiServiceId;
+    let fallbackApiServiceId;
+    let sourceKind;
+    for (const serviceInstance of serviceInstances.edges) {
+        const { serviceId } = serviceInstance.node;
+        const { service } = await (0, get_service_1.getService)({ id: serviceId });
+        const { name } = service;
+        if (apiServiceName && name === apiServiceName) {
+            apiServiceId = serviceId;
+        }
+        if (!fallbackApiServiceId && ['app', 'backend', 'web'].includes(name)) {
+            fallbackApiServiceId = serviceId;
+        }
+        if (ignoredServices.includes(name)) {
+            continue;
+        }
+        const serviceInstanceDetails = await (0, get_service_instance_1.getServiceInstance)({
+            environmentId,
+            serviceId
+        });
+        const serviceSourceKind = (0, classify_service_source_1.classifyServiceSource)(serviceInstanceDetails.source);
+        if (sourceKind && sourceKind !== serviceSourceKind) {
+            throw new Error('Mixed repository and Docker image services are not supported in one deployment');
+        }
+        if (serviceSourceKind === 'unknown') {
+            throw new Error(`Unknown deployment source for service: ${name}`);
+        }
+        sourceKind = serviceSourceKind;
+        serviceIds.push(serviceId);
+    }
+    if (!sourceKind) {
+        throw new Error('No services are available for deployment');
+    }
+    return {
+        serviceIds,
+        apiServiceId: apiServiceName ? apiServiceId : fallbackApiServiceId,
+        sourceKind
+    };
+};
+exports.getServiceDeploymentTargets = getServiceDeploymentTargets;
+
+
+/***/ }),
+
+/***/ 3346:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.resolveDeploymentMode = void 0;
+const resolveDeploymentMode = ({ mode, sourceKind, commitSha, imageRef, updateDeploymentTriggers }) => {
+    if (!['commit', 'image', 'auto'].includes(mode)) {
+        throw new Error(`Invalid deployment_mode: ${mode}`);
+    }
+    if (mode === 'commit') {
+        if (!commitSha) {
+            throw new Error('commit_sha is required for repository deployment');
+        }
+        if (imageRef) {
+            throw new Error('image_ref cannot be used with deployment_mode commit');
+        }
+        if (sourceKind !== 'repository') {
+            throw new Error('deployment_mode commit requires a repository-backed service');
+        }
+        return 'commit';
+    }
+    if (mode === 'auto' && sourceKind === 'repository') {
+        if (!commitSha) {
+            throw new Error('commit_sha is required for repository deployment');
+        }
+        return 'commit';
+    }
+    if (sourceKind !== 'image') {
+        throw new Error('deployment_mode image requires an image-backed service');
+    }
+    if (!imageRef) {
+        throw new Error('image_ref is required for image deployment');
+    }
+    if (mode === 'image' && commitSha) {
+        throw new Error('commit_sha cannot be used for image deployment');
+    }
+    if (updateDeploymentTriggers === 'true') {
+        throw new Error('update_deployment_triggers cannot be enabled for image deployment');
+    }
+    return 'image';
+};
+exports.resolveDeploymentMode = resolveDeploymentMode;
 
 
 /***/ }),
@@ -53567,27 +53797,19 @@ var __importStar = (this && this.__importStar) || function (mod) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.setServiceDomainOutput = void 0;
 const core = __importStar(__nccwpck_require__(2186));
-const get_service_1 = __nccwpck_require__(5304);
-const setServiceDomainOutput = async ({ serviceInstances, ignoredServices, apiServiceName }) => {
-    const servicesNeedRedeploy = [];
-    for (const serviceInstance of serviceInstances.edges) {
-        const { domains, serviceId } = serviceInstance.node;
-        const { service } = await (0, get_service_1.getService)({ id: serviceId });
-        const { name } = service;
-        if (!ignoredServices.includes(name)) {
-            servicesNeedRedeploy.push(serviceId);
-        }
-        if ((apiServiceName && name === apiServiceName) ||
-            name === 'app' ||
-            name === 'backend' ||
-            name === 'web') {
-            const domain = domains.serviceDomains?.[0]?.domain;
-            console.log(`Service information:`);
-            console.dir({ name, domain }, { depth: null });
-            core.setOutput('service_domain', domain);
-        }
+const get_domains_1 = __nccwpck_require__(1986);
+const setServiceDomainOutput = async ({ environmentId, projectId, serviceId }) => {
+    const domains = await (0, get_domains_1.getDomains)({
+        environmentId,
+        projectId,
+        serviceId
+    });
+    const domain = domains.serviceDomains[0]?.domain;
+    if (!domain) {
+        throw new Error(`No Railway service domain found for service ${serviceId}`);
     }
-    return servicesNeedRedeploy;
+    core.info(`Service domain: ${domain}`);
+    core.setOutput('service_domain', domain);
 };
 exports.setServiceDomainOutput = setServiceDomainOutput;
 
@@ -53639,6 +53861,7 @@ const updateAllDeploymentTriggers = async ({ deploymentTriggerIds, branchName })
     }
     catch (error) {
         core.setFailed(`Failed to update all deployment triggers: ${error.message}`);
+        throw error;
     }
 };
 exports.updateAllDeploymentTriggers = updateAllDeploymentTriggers;
@@ -53697,13 +53920,54 @@ const updateEnvironmentVariablesForServices = async ({ environmentId, projectId,
             }
         }));
         await Promise.all(updatePromises);
-        core.info('All services redeployed with new environment variables');
+        core.info('Environment variables updated for all services');
     }
     catch (error) {
         core.setFailed(`Failed to update environment variables for services: ${error.message}`);
+        throw error;
     }
 };
 exports.updateEnvironmentVariablesForServices = updateEnvironmentVariablesForServices;
+
+
+/***/ }),
+
+/***/ 3681:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.waitForDeployment = void 0;
+const get_deployment_1 = __nccwpck_require__(7327);
+const POLL_INTERVAL_MS = 5000;
+const POLL_TIMEOUT_MS = 10 * 60 * 1000;
+const SUCCESS_STATUS = 'SUCCESS';
+const FAILURE_STATUSES = new Set([
+    'FAILED',
+    'CRASHED',
+    'SKIPPED',
+    'REMOVING',
+    'REMOVED'
+]);
+const sleep = async (milliseconds) => await new Promise(resolve => setTimeout(resolve, milliseconds));
+const waitForDeployment = async (deploymentId, { now = Date.now, poll = get_deployment_1.getDeployment, sleep: wait = sleep, timeoutMs = POLL_TIMEOUT_MS, intervalMs = POLL_INTERVAL_MS } = {}) => {
+    const startedAt = now();
+    let lastStatus = 'UNKNOWN';
+    while (now() - startedAt <= timeoutMs) {
+        const deployment = await poll(deploymentId);
+        lastStatus = deployment.status;
+        if (deployment.status === SUCCESS_STATUS) {
+            return;
+        }
+        if (FAILURE_STATUSES.has(deployment.status)) {
+            throw new Error(`Deployment ${deploymentId} failed with status ${deployment.status}`);
+        }
+        await wait(intervalMs);
+    }
+    throw new Error(`Deployment ${deploymentId} timed out with status ${lastStatus}`);
+};
+exports.waitForDeployment = waitForDeployment;
 
 
 /***/ }),
@@ -53796,6 +54060,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.cleanup = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 const config_1 = __nccwpck_require__(6373);
+const environment_selection_1 = __nccwpck_require__(6729);
 const delete_environment_1 = __nccwpck_require__(1585);
 const get_environments_1 = __nccwpck_require__(9918);
 /**
@@ -53804,17 +54069,20 @@ const get_environments_1 = __nccwpck_require__(9918);
  */
 const cleanup = async () => {
     try {
-        const { environments } = await (0, get_environments_1.getEnvironments)({ projectId: config_1.PROJECT_ID });
-        const selectedEnvironments = environments.edges.filter(edge => edge.node.name === config_1.PREVIEW_ENVIRONMENT_NAME);
-        if (selectedEnvironments.length >= 1) {
-            const environmentId = selectedEnvironments[0].node.id;
-            core.info(`Deleting environment: ${config_1.PREVIEW_ENVIRONMENT_NAME} (id: ${environmentId})`);
-            await (0, delete_environment_1.deleteEnvironment)({ id: environmentId });
-            core.info(`Environment ${config_1.PREVIEW_ENVIRONMENT_NAME} deleted successfully.`);
-        }
-        else {
+        const environments = await (0, get_environments_1.getAllEnvironments)({ projectId: config_1.PROJECT_ID });
+        const sourceEnvironment = (0, environment_selection_1.resolveSourceEnvironment)(environments, {
+            projectId: config_1.PROJECT_ID,
+            environmentId: config_1.PROJECT_ENVIRONMENT_ID || undefined,
+            environmentName: config_1.PROJECT_ENVIRONMENT_NAME || undefined
+        });
+        const selectedEnvironment = (0, environment_selection_1.findPreviewEnvironment)(environments, config_1.PREVIEW_ENVIRONMENT_NAME, sourceEnvironment);
+        if (!selectedEnvironment) {
             core.info(`No environment found with the name: ${config_1.PREVIEW_ENVIRONMENT_NAME}`);
+            return;
         }
+        core.info(`Deleting environment: ${config_1.PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironment.id})`);
+        await (0, delete_environment_1.deleteEnvironment)({ id: selectedEnvironment.id });
+        core.info(`Environment ${config_1.PREVIEW_ENVIRONMENT_NAME} deleted successfully.`);
     }
     catch (error) {
         core.setFailed(`Cleanup failed: ${error.message}`);
@@ -53857,83 +54125,128 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.deploy = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 const config_1 = __nccwpck_require__(6373);
-const redeploy_all_services_1 = __nccwpck_require__(995);
+const environment_selection_1 = __nccwpck_require__(6729);
+const get_service_deployment_targets_1 = __nccwpck_require__(3161);
+const resolve_deployment_mode_1 = __nccwpck_require__(3346);
 const set_service_domain_output_1 = __nccwpck_require__(7412);
 const update_all_deployment_triggers_1 = __nccwpck_require__(4250);
 const update_environment_variables_for_services_1 = __nccwpck_require__(1219);
+const wait_for_deployment_1 = __nccwpck_require__(3681);
 const create_environment_1 = __nccwpck_require__(7127);
 const delete_environment_1 = __nccwpck_require__(1585);
+const get_environment_1 = __nccwpck_require__(8823);
 const get_environments_1 = __nccwpck_require__(9918);
+const service_instance_deploy_v2_1 = __nccwpck_require__(4630);
+const update_service_instance_1 = __nccwpck_require__(2561);
+const parseIgnoredServices = () => config_1.IGNORE_SERVICE_REDEPLOY ? JSON.parse(config_1.IGNORE_SERVICE_REDEPLOY) : [];
+const validateInputs = () => {
+    if (!['commit', 'image', 'auto'].includes(config_1.DEPLOYMENT_MODE)) {
+        throw new Error(`Invalid deployment_mode: ${config_1.DEPLOYMENT_MODE}`);
+    }
+    if (config_1.DEPLOYMENT_MODE === 'commit' && !config_1.COMMIT_SHA) {
+        throw new Error('commit_sha is required for commit deployment');
+    }
+    if (config_1.DEPLOYMENT_MODE === 'commit' &&
+        config_1.UPDATE_DEPLOYMENT_TRIGGERS === 'true' &&
+        !config_1.BRANCH_NAME) {
+        throw new Error('branch_name is required when update_deployment_triggers is enabled');
+    }
+};
+const validateImageRef = () => {
+    if (!config_1.IMAGE_REF) {
+        throw new Error('image_ref is required for image deployment');
+    }
+    return config_1.IMAGE_REF;
+};
 const deploy = async () => {
     try {
-        const ignoredServices = config_1.IGNORE_SERVICE_REDEPLOY
-            ? JSON.parse(config_1.IGNORE_SERVICE_REDEPLOY)
-            : [];
-        const { environments } = await (0, get_environments_1.getEnvironments)({ projectId: config_1.PROJECT_ID });
-        const selectedEnvironments = environments.edges.filter(edge => edge.node.name === config_1.PREVIEW_ENVIRONMENT_NAME);
-        // if the environment exists, delete it
-        if (selectedEnvironments.length >= 1) {
-            const environmentId = selectedEnvironments[0].node.id;
-            core.info(`Environment found: ${config_1.PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironments[0].node.id})`);
-            if (config_1.REUSE_PREVIEW_ENVIRONMENT === 'true') {
-                core.info(`Reusing environment: ${config_1.PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironments[0].node.id})`);
-                const { serviceInstances } = selectedEnvironments[0].node;
-                (0, set_service_domain_output_1.setServiceDomainOutput)({
-                    serviceInstances,
-                    ignoredServices,
-                    apiServiceName: config_1.API_SERVICE_NAME
-                });
-                return;
-            }
-            else {
-                core.info(`Deleting environment: ${config_1.PROJECT_ENVIRONMENT_NAME} (id: ${environmentId})`);
-                await (0, delete_environment_1.deleteEnvironment)({ id: environmentId });
-            }
-        }
-        let projectEnvironmentId;
-        // If there is no environment ID provided, get the environment ID from the project environments list by name
-        if (!config_1.PROJECT_ENVIRONMENT_ID) {
-            projectEnvironmentId = environments.edges.find(edge => edge.node.name === config_1.PROJECT_ENVIRONMENT_NAME)?.node.id;
-        }
-        if (!projectEnvironmentId) {
-            throw new Error(`Environment not found: ${config_1.PROJECT_ENVIRONMENT_NAME}`);
-        }
-        const createdEnvironment = await (0, create_environment_1.createEnvironment)({
-            input: {
-                name: config_1.PREVIEW_ENVIRONMENT_NAME,
-                projectId: config_1.PROJECT_ID,
-                sourceEnvironmentId: projectEnvironmentId
-            }
-        });
-        console.log('Created environment:');
-        console.dir(createdEnvironment.environmentCreate, { depth: null });
-        const { id: environmentId, serviceInstances, deploymentTriggers } = createdEnvironment.environmentCreate;
-        const deploymentTriggerIds = [];
-        for (const deploymentTrigger of deploymentTriggers.edges) {
-            const { id: deploymentTriggerId } = deploymentTrigger.node;
-            deploymentTriggerIds.push(deploymentTriggerId);
-        }
-        // Update the environment variables for the services
-        await (0, update_environment_variables_for_services_1.updateEnvironmentVariablesForServices)({
-            environmentId,
+        validateInputs();
+        const ignoredServices = parseIgnoredServices();
+        const environments = await (0, get_environments_1.getAllEnvironments)({ projectId: config_1.PROJECT_ID });
+        const sourceEnvironment = (0, environment_selection_1.resolveSourceEnvironment)(environments, {
             projectId: config_1.PROJECT_ID,
-            serviceInstances,
-            environmentVariables: config_1.ENVIRONMENT_VARIABLES
+            environmentId: config_1.PROJECT_ENVIRONMENT_ID || undefined,
+            environmentName: config_1.PROJECT_ENVIRONMENT_NAME || undefined
         });
-        console.log('Waiting 15 seconds for deployments to initialize and become available...');
-        await new Promise(resolve => setTimeout(resolve, 15000));
-        await (0, update_all_deployment_triggers_1.updateAllDeploymentTriggers)({
-            deploymentTriggerIds,
-            branchName: config_1.BRANCH_NAME
+        const selectedEnvironment = (0, environment_selection_1.findPreviewEnvironment)(environments, config_1.PREVIEW_ENVIRONMENT_NAME, sourceEnvironment);
+        let environmentId = selectedEnvironment?.id;
+        if (selectedEnvironment && config_1.REUSE_PREVIEW_ENVIRONMENT !== 'true') {
+            core.info(`Deleting environment: ${config_1.PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironment.id})`);
+            await (0, delete_environment_1.deleteEnvironment)({ id: selectedEnvironment.id });
+            environmentId = undefined;
+        }
+        if (!environmentId) {
+            const createdEnvironment = await (0, create_environment_1.createEnvironment)({
+                input: {
+                    name: config_1.PREVIEW_ENVIRONMENT_NAME,
+                    projectId: config_1.PROJECT_ID,
+                    sourceEnvironmentId: sourceEnvironment.id,
+                    skipInitialDeploys: true
+                }
+            });
+            environmentId = createdEnvironment.environmentCreate.id;
+        }
+        else {
+            core.info(`Reusing environment: ${config_1.PREVIEW_ENVIRONMENT_NAME} (id: ${environmentId})`);
+        }
+        const environment = await (0, get_environment_1.getEnvironment)({
+            id: environmentId,
+            projectId: config_1.PROJECT_ID
         });
-        const servicesNeedRedeploy = await (0, set_service_domain_output_1.setServiceDomainOutput)({
-            serviceInstances,
+        const { serviceIds, apiServiceId, sourceKind } = await (0, get_service_deployment_targets_1.getServiceDeploymentTargets)({
+            environmentId: environment.id,
+            serviceInstances: environment.serviceInstances,
             ignoredServices,
             apiServiceName: config_1.API_SERVICE_NAME
         });
-        await (0, redeploy_all_services_1.redeployAllServices)({
-            environmentId,
-            serviceIds: servicesNeedRedeploy
+        const resolvedMode = (0, resolve_deployment_mode_1.resolveDeploymentMode)({
+            mode: config_1.DEPLOYMENT_MODE,
+            sourceKind,
+            commitSha: config_1.COMMIT_SHA || undefined,
+            imageRef: config_1.IMAGE_REF || undefined,
+            updateDeploymentTriggers: config_1.UPDATE_DEPLOYMENT_TRIGGERS
+        });
+        if (resolvedMode === 'commit' &&
+            config_1.UPDATE_DEPLOYMENT_TRIGGERS === 'true' &&
+            !config_1.BRANCH_NAME) {
+            throw new Error('branch_name is required when update_deployment_triggers is enabled');
+        }
+        await (0, update_environment_variables_for_services_1.updateEnvironmentVariablesForServices)({
+            environmentId: environment.id,
+            projectId: config_1.PROJECT_ID,
+            serviceInstances: environment.serviceInstances,
+            environmentVariables: config_1.ENVIRONMENT_VARIABLES
+        });
+        if (resolvedMode === 'image') {
+            const imageRef = validateImageRef();
+            await Promise.all(serviceIds.map(async (serviceId) => await (0, update_service_instance_1.updateServiceInstanceSource)({
+                environmentId: environment.id,
+                serviceId,
+                image: imageRef
+            })));
+        }
+        if (resolvedMode === 'commit' && config_1.UPDATE_DEPLOYMENT_TRIGGERS === 'true') {
+            await (0, update_all_deployment_triggers_1.updateAllDeploymentTriggers)({
+                deploymentTriggerIds: environment.deploymentTriggers.edges.map(({ node }) => node.id),
+                branchName: config_1.BRANCH_NAME
+            });
+        }
+        if (serviceIds.length === 0) {
+            throw new Error('No services are available for deployment');
+        }
+        const deploymentIds = await Promise.all(serviceIds.map(async (serviceId) => await (0, service_instance_deploy_v2_1.serviceInstanceDeployV2)({
+            ...(resolvedMode === 'commit' && { commitSha: config_1.COMMIT_SHA }),
+            environmentId: environment.id,
+            serviceId
+        })));
+        await Promise.all(deploymentIds.map(async (deploymentId) => await (0, wait_for_deployment_1.waitForDeployment)(deploymentId)));
+        if (!apiServiceId) {
+            throw new Error('No API service found for the preview environment');
+        }
+        await (0, set_service_domain_output_1.setServiceDomainOutput)({
+            environmentId: environment.id,
+            projectId: config_1.PROJECT_ID,
+            serviceId: apiServiceId
         });
     }
     catch (error) {
@@ -53992,7 +54305,7 @@ exports.deploymentTriggerUpdate = deploymentTriggerUpdate;
 
 /***/ }),
 
-/***/ 9721:
+/***/ 7327:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
@@ -54021,26 +54334,128 @@ var __importStar = (this && this.__importStar) || function (mod) {
     return result;
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.serviceInstanceRedeploy = void 0;
+exports.getDeployment = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 const client_1 = __nccwpck_require__(7202);
-const serviceInstanceRedeploy = async ({ environmentId, serviceId }) => {
-    console.log('Redeploying service...');
-    console.log(`Environment ID: ${environmentId}`);
-    console.log(`Service ID: ${serviceId}`);
+const getDeployment = async (id) => {
     try {
-        const result = await client_1.sdk.ServiceInstanceRedeploy({
-            environmentId,
-            serviceId
-        });
-        return result;
+        const result = await client_1.sdk.GetDeployment({ id });
+        if (!result.deployment) {
+            throw new Error(`Deployment not found: ${id}`);
+        }
+        return result.deployment;
     }
     catch (error) {
-        core.setFailed(`Failed to redeploy the service instance (environment ID: ${environmentId}, service ID: ${serviceId}): ${error.message}`);
+        core.setFailed(`Failed to get deployment ${id}: ${error.message}`);
         throw error;
     }
 };
-exports.serviceInstanceRedeploy = serviceInstanceRedeploy;
+exports.getDeployment = getDeployment;
+
+
+/***/ }),
+
+/***/ 4630:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.serviceInstanceDeployV2 = void 0;
+const core = __importStar(__nccwpck_require__(2186));
+const client_1 = __nccwpck_require__(7202);
+const serviceInstanceDeployV2 = async ({ commitSha, environmentId, serviceId }) => {
+    try {
+        const variables = {
+            environmentId,
+            serviceId
+        };
+        if (commitSha) {
+            variables.commitSha = commitSha;
+        }
+        const result = await client_1.sdk.ServiceInstanceDeployV2(variables);
+        const deploymentId = result.serviceInstanceDeployV2;
+        if (!deploymentId) {
+            throw new Error(`Railway did not return a deployment ID for service ${serviceId}`);
+        }
+        return deploymentId;
+    }
+    catch (error) {
+        core.setFailed(`Failed to deploy service ${serviceId}: ${error.message}`);
+        throw error;
+    }
+};
+exports.serviceInstanceDeployV2 = serviceInstanceDeployV2;
+
+
+/***/ }),
+
+/***/ 1986:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getDomains = void 0;
+const core = __importStar(__nccwpck_require__(2186));
+const client_1 = __nccwpck_require__(7202);
+const getDomains = async (variables) => {
+    try {
+        const result = await client_1.sdk.GetDomains(variables);
+        return result.domains;
+    }
+    catch (error) {
+        core.setFailed(`Failed to get domains: ${error.message}`);
+        throw error;
+    }
+};
+exports.getDomains = getDomains;
 
 
 /***/ }),
@@ -54128,6 +54543,9 @@ const client_1 = __nccwpck_require__(7202);
 const deleteEnvironment = async ({ id }) => {
     try {
         const result = await client_1.sdk.DeleteEnvironment({ id });
+        if (!result.environmentDelete) {
+            throw new Error(`Environment was not deleted (id: ${id})`);
+        }
         return result;
     }
     catch (error) {
@@ -54136,6 +54554,60 @@ const deleteEnvironment = async ({ id }) => {
     }
 };
 exports.deleteEnvironment = deleteEnvironment;
+
+
+/***/ }),
+
+/***/ 8823:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getEnvironment = void 0;
+const core = __importStar(__nccwpck_require__(2186));
+const client_1 = __nccwpck_require__(7202);
+const getEnvironment = async (variables) => {
+    try {
+        const result = await client_1.sdk.GetEnvironment(variables);
+        if (!result.environment) {
+            throw new Error(`Environment not found: ${variables.id}`);
+        }
+        if (variables.projectId &&
+            result.environment.projectId !== variables.projectId) {
+            throw new Error(`Environment not found in project: ${variables.id}`);
+        }
+        return result.environment;
+    }
+    catch (error) {
+        core.setFailed(`Failed to get environment: ${error.message}`);
+        throw error;
+    }
+};
+exports.getEnvironment = getEnvironment;
 
 
 /***/ }),
@@ -54169,12 +54641,13 @@ var __importStar = (this && this.__importStar) || function (mod) {
     return result;
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.getEnvironments = void 0;
+exports.getAllEnvironments = exports.getEnvironments = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 const client_1 = __nccwpck_require__(7202);
-const getEnvironments = async ({ projectId }) => {
+const ENVIRONMENTS_PAGE_SIZE = 100;
+const getEnvironments = async (variables) => {
     try {
-        const result = await client_1.sdk.GetEnvironments({ projectId });
+        const result = await client_1.sdk.GetEnvironments(variables);
         return result;
     }
     catch (error) {
@@ -54183,6 +54656,31 @@ const getEnvironments = async ({ projectId }) => {
     }
 };
 exports.getEnvironments = getEnvironments;
+const getAllEnvironments = async ({ projectId }) => {
+    const environments = [];
+    let after;
+    let hasNextPage = true;
+    while (hasNextPage) {
+        const result = await (0, exports.getEnvironments)({
+            projectId,
+            first: ENVIRONMENTS_PAGE_SIZE,
+            after
+        });
+        const connection = result.environments;
+        environments.push(...connection.edges.map(edge => edge.node));
+        hasNextPage = connection.pageInfo.hasNextPage;
+        if (!hasNextPage) {
+            return environments;
+        }
+        const nextCursor = connection.pageInfo.endCursor;
+        if (!nextCursor || nextCursor === after) {
+            throw new Error('Failed to paginate environments: Railway returned no next cursor');
+        }
+        after = nextCursor;
+    }
+    return environments;
+};
+exports.getAllEnvironments = getAllEnvironments;
 
 
 /***/ }),
@@ -54222,6 +54720,9 @@ const client_1 = __nccwpck_require__(7202);
 const variableCollectionUpsert = async ({ input }) => {
     try {
         const result = await client_1.sdk.VariableCollectionUpsert({ input });
+        if (!result.variableCollectionUpsert) {
+            throw new Error('Railway rejected the environment variable update');
+        }
         return result;
     }
     catch (error) {
@@ -54230,6 +54731,56 @@ const variableCollectionUpsert = async ({ input }) => {
     }
 };
 exports.variableCollectionUpsert = variableCollectionUpsert;
+
+
+/***/ }),
+
+/***/ 7580:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getServiceInstance = void 0;
+const core = __importStar(__nccwpck_require__(2186));
+const client_1 = __nccwpck_require__(7202);
+const getServiceInstance = async (variables) => {
+    try {
+        const result = await client_1.sdk.GetServiceInstance(variables);
+        if (!result.serviceInstance) {
+            throw new Error(`Service instance not found: ${variables.serviceId} in ${variables.environmentId}`);
+        }
+        return result.serviceInstance;
+    }
+    catch (error) {
+        core.setFailed(`Failed to get service instance: ${error.message}`);
+        throw error;
+    }
+};
+exports.getServiceInstance = getServiceInstance;
 
 
 /***/ }),
@@ -54277,6 +54828,64 @@ const getService = async ({ id }) => {
     }
 };
 exports.getService = getService;
+
+
+/***/ }),
+
+/***/ 2561:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.updateServiceInstanceSource = void 0;
+const core = __importStar(__nccwpck_require__(2186));
+const client_1 = __nccwpck_require__(7202);
+const updateServiceInstanceSource = async ({ environmentId, serviceId, image }) => {
+    const input = {
+        source: { image }
+    };
+    const variables = {
+        environmentId,
+        serviceId,
+        input
+    };
+    try {
+        const result = await client_1.sdk.ServiceInstanceUpdate(variables);
+        if (!result.serviceInstanceUpdate) {
+            throw new Error(`Railway rejected the image update for service ${serviceId}`);
+        }
+        return result;
+    }
+    catch (error) {
+        core.setFailed(`Failed to update service ${serviceId} image: ${error.message}`);
+        throw error;
+    }
+};
+exports.updateServiceInstanceSource = updateServiceInstanceSource;
 
 
 /***/ }),

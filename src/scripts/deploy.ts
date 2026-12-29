@@ -2,123 +2,198 @@ import * as core from '@actions/core'
 import {
   API_SERVICE_NAME,
   BRANCH_NAME,
+  COMMIT_SHA,
+  DEPLOYMENT_MODE,
+  IMAGE_REF,
   ENVIRONMENT_VARIABLES,
   IGNORE_SERVICE_REDEPLOY,
   PREVIEW_ENVIRONMENT_NAME,
   PROJECT_ENVIRONMENT_ID,
   PROJECT_ENVIRONMENT_NAME,
   PROJECT_ID,
-  REUSE_PREVIEW_ENVIRONMENT
+  REUSE_PREVIEW_ENVIRONMENT,
+  UPDATE_DEPLOYMENT_TRIGGERS
 } from '../config'
-import { redeployAllServices } from '../helpers/redeploy-all-services'
+import {
+  findPreviewEnvironment,
+  resolveSourceEnvironment
+} from '../helpers/environment-selection'
+import { getServiceDeploymentTargets } from '../helpers/get-service-deployment-targets'
+import { resolveDeploymentMode } from '../helpers/resolve-deployment-mode'
 import { setServiceDomainOutput } from '../helpers/set-service-domain-output'
 import { updateAllDeploymentTriggers } from '../helpers/update-all-deployment-triggers'
 import { updateEnvironmentVariablesForServices } from '../helpers/update-environment-variables-for-services'
+import { waitForDeployment } from '../helpers/wait-for-deployment'
 import { createEnvironment } from '../services/environments/create-environment'
 import { deleteEnvironment } from '../services/environments/delete-environment'
-import { getEnvironments } from '../services/environments/get-environments'
+import { getEnvironment } from '../services/environments/get-environment'
+import { getAllEnvironments } from '../services/environments/get-environments'
+import { serviceInstanceDeployV2 } from '../services/deployments/service-instance-deploy-v2'
+import { updateServiceInstanceSource } from '../services/service-instances/update-service-instance'
+
+const parseIgnoredServices = (): string[] =>
+  IGNORE_SERVICE_REDEPLOY ? JSON.parse(IGNORE_SERVICE_REDEPLOY) : []
+
+const validateInputs = (): void => {
+  if (!['commit', 'image', 'auto'].includes(DEPLOYMENT_MODE)) {
+    throw new Error(`Invalid deployment_mode: ${DEPLOYMENT_MODE}`)
+  }
+
+  if (DEPLOYMENT_MODE === 'commit' && !COMMIT_SHA) {
+    throw new Error('commit_sha is required for commit deployment')
+  }
+
+  if (
+    DEPLOYMENT_MODE === 'commit' &&
+    UPDATE_DEPLOYMENT_TRIGGERS === 'true' &&
+    !BRANCH_NAME
+  ) {
+    throw new Error(
+      'branch_name is required when update_deployment_triggers is enabled'
+    )
+  }
+}
+
+const validateImageRef = (): string => {
+  if (!IMAGE_REF) {
+    throw new Error('image_ref is required for image deployment')
+  }
+
+  return IMAGE_REF
+}
 
 export const deploy = async (): Promise<void> => {
   try {
-    const ignoredServices = IGNORE_SERVICE_REDEPLOY
-      ? JSON.parse(IGNORE_SERVICE_REDEPLOY)
-      : []
-
-    const { environments } = await getEnvironments({ projectId: PROJECT_ID })
-
-    const selectedEnvironments = environments.edges.filter(
-      edge => edge.node.name === PREVIEW_ENVIRONMENT_NAME
+    validateInputs()
+    const ignoredServices = parseIgnoredServices()
+    const environments = await getAllEnvironments({ projectId: PROJECT_ID })
+    const sourceEnvironment = resolveSourceEnvironment(environments, {
+      projectId: PROJECT_ID,
+      environmentId: PROJECT_ENVIRONMENT_ID || undefined,
+      environmentName: PROJECT_ENVIRONMENT_NAME || undefined
+    })
+    const selectedEnvironment = findPreviewEnvironment(
+      environments,
+      PREVIEW_ENVIRONMENT_NAME,
+      sourceEnvironment
     )
 
-    // if the environment exists, delete it
-    if (selectedEnvironments.length >= 1) {
-      const environmentId = selectedEnvironments[0].node.id
+    let environmentId = selectedEnvironment?.id
+
+    if (selectedEnvironment && REUSE_PREVIEW_ENVIRONMENT !== 'true') {
       core.info(
-        `Environment found: ${PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironments[0].node.id})`
+        `Deleting environment: ${PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironment.id})`
       )
-
-      if (REUSE_PREVIEW_ENVIRONMENT === 'true') {
-        core.info(
-          `Reusing environment: ${PREVIEW_ENVIRONMENT_NAME} (id: ${selectedEnvironments[0].node.id})`
-        )
-        const { serviceInstances } = selectedEnvironments[0].node
-
-        setServiceDomainOutput({
-          serviceInstances,
-          ignoredServices,
-          apiServiceName: API_SERVICE_NAME
-        })
-        return
-      } else {
-        core.info(
-          `Deleting environment: ${PROJECT_ENVIRONMENT_NAME} (id: ${environmentId})`
-        )
-        await deleteEnvironment({ id: environmentId })
-      }
+      await deleteEnvironment({ id: selectedEnvironment.id })
+      environmentId = undefined
     }
 
-    let projectEnvironmentId: string | undefined
-
-    // If there is no environment ID provided, get the environment ID from the project environments list by name
-    if (!PROJECT_ENVIRONMENT_ID) {
-      projectEnvironmentId = environments.edges.find(
-        edge => edge.node.name === PROJECT_ENVIRONMENT_NAME
-      )?.node.id
+    if (!environmentId) {
+      const createdEnvironment = await createEnvironment({
+        input: {
+          name: PREVIEW_ENVIRONMENT_NAME,
+          projectId: PROJECT_ID,
+          sourceEnvironmentId: sourceEnvironment.id,
+          skipInitialDeploys: true
+        }
+      })
+      environmentId = createdEnvironment.environmentCreate.id
+    } else {
+      core.info(
+        `Reusing environment: ${PREVIEW_ENVIRONMENT_NAME} (id: ${environmentId})`
+      )
     }
 
-    if (!projectEnvironmentId) {
-      throw new Error(`Environment not found: ${PROJECT_ENVIRONMENT_NAME}`)
-    }
-
-    const createdEnvironment = await createEnvironment({
-      input: {
-        name: PREVIEW_ENVIRONMENT_NAME,
-        projectId: PROJECT_ID,
-        sourceEnvironmentId: projectEnvironmentId
-      }
-    })
-    console.log('Created environment:')
-    console.dir(createdEnvironment.environmentCreate, { depth: null })
-
-    const {
+    const environment = await getEnvironment({
       id: environmentId,
-      serviceInstances,
-      deploymentTriggers
-    } = createdEnvironment.environmentCreate
+      projectId: PROJECT_ID
+    })
 
-    const deploymentTriggerIds: string[] = []
-    for (const deploymentTrigger of deploymentTriggers.edges) {
-      const { id: deploymentTriggerId } = deploymentTrigger.node
-      deploymentTriggerIds.push(deploymentTriggerId)
+    const { serviceIds, apiServiceId, sourceKind } =
+      await getServiceDeploymentTargets({
+        environmentId: environment.id,
+        serviceInstances: environment.serviceInstances,
+        ignoredServices,
+        apiServiceName: API_SERVICE_NAME
+      })
+
+    const resolvedMode = resolveDeploymentMode({
+      mode: DEPLOYMENT_MODE,
+      sourceKind,
+      commitSha: COMMIT_SHA || undefined,
+      imageRef: IMAGE_REF || undefined,
+      updateDeploymentTriggers: UPDATE_DEPLOYMENT_TRIGGERS
+    })
+
+    if (
+      resolvedMode === 'commit' &&
+      UPDATE_DEPLOYMENT_TRIGGERS === 'true' &&
+      !BRANCH_NAME
+    ) {
+      throw new Error(
+        'branch_name is required when update_deployment_triggers is enabled'
+      )
     }
 
-    // Update the environment variables for the services
     await updateEnvironmentVariablesForServices({
-      environmentId,
+      environmentId: environment.id,
       projectId: PROJECT_ID,
-      serviceInstances,
+      serviceInstances: environment.serviceInstances,
       environmentVariables: ENVIRONMENT_VARIABLES
     })
 
-    console.log(
-      'Waiting 15 seconds for deployments to initialize and become available...'
+    if (resolvedMode === 'image') {
+      const imageRef = validateImageRef()
+      await Promise.all(
+        serviceIds.map(
+          async serviceId =>
+            await updateServiceInstanceSource({
+              environmentId: environment.id,
+              serviceId,
+              image: imageRef
+            })
+        )
+      )
+    }
+
+    if (resolvedMode === 'commit' && UPDATE_DEPLOYMENT_TRIGGERS === 'true') {
+      await updateAllDeploymentTriggers({
+        deploymentTriggerIds: environment.deploymentTriggers.edges.map(
+          ({ node }) => node.id
+        ),
+        branchName: BRANCH_NAME
+      })
+    }
+
+    if (serviceIds.length === 0) {
+      throw new Error('No services are available for deployment')
+    }
+
+    const deploymentIds = await Promise.all(
+      serviceIds.map(
+        async serviceId =>
+          await serviceInstanceDeployV2({
+            ...(resolvedMode === 'commit' && { commitSha: COMMIT_SHA }),
+            environmentId: environment.id,
+            serviceId
+          })
+      )
     )
-    await new Promise(resolve => setTimeout(resolve, 15000))
 
-    await updateAllDeploymentTriggers({
-      deploymentTriggerIds,
-      branchName: BRANCH_NAME
-    })
+    await Promise.all(
+      deploymentIds.map(
+        async deploymentId => await waitForDeployment(deploymentId)
+      )
+    )
 
-    const servicesNeedRedeploy = await setServiceDomainOutput({
-      serviceInstances,
-      ignoredServices,
-      apiServiceName: API_SERVICE_NAME
-    })
+    if (!apiServiceId) {
+      throw new Error('No API service found for the preview environment')
+    }
 
-    await redeployAllServices({
-      environmentId,
-      serviceIds: servicesNeedRedeploy
+    await setServiceDomainOutput({
+      environmentId: environment.id,
+      projectId: PROJECT_ID,
+      serviceId: apiServiceId
     })
   } catch (error) {
     core.setFailed((error as Error).message)

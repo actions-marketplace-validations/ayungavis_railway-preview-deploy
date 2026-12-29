@@ -36,8 +36,11 @@ export type CustomDomain = {
 
 export type Deployment = {
   __typename?: 'Deployment';
+  createdAt?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  staticUrl?: Maybe<Scalars['String']['output']>;
   status: Scalars['String']['output'];
+  url?: Maybe<Scalars['String']['output']>;
 };
 
 export type DeploymentTrigger = {
@@ -68,6 +71,7 @@ export type Environment = {
   deployments: EnvironmentDeploymentsConnection;
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
+  projectId: Scalars['String']['output'];
   serviceInstances: EnvironmentServiceInstancesConnection;
 };
 
@@ -94,12 +98,12 @@ export type EnvironmentDeploymentTriggersConnectionEdge = {
 
 export type EnvironmentDeploymentsConnection = {
   __typename?: 'EnvironmentDeploymentsConnection';
-  edges: Array<EnvironmentDeploymentsEdge>;
+  edges: Array<EnvironmentDeploymentsConnectionEdge>;
   pageInfo: PageInfo;
 };
 
-export type EnvironmentDeploymentsEdge = {
-  __typename?: 'EnvironmentDeploymentsEdge';
+export type EnvironmentDeploymentsConnectionEdge = {
+  __typename?: 'EnvironmentDeploymentsConnectionEdge';
   cursor: Scalars['String']['output'];
   node: Deployment;
 };
@@ -121,7 +125,9 @@ export type Mutation = {
   deploymentTriggerUpdate: DeploymentTrigger;
   environmentCreate: Environment;
   environmentDelete: Scalars['Boolean']['output'];
+  serviceInstanceDeployV2: Scalars['String']['output'];
   serviceInstanceRedeploy: Scalars['Boolean']['output'];
+  serviceInstanceUpdate: Scalars['Boolean']['output'];
   variableCollectionUpsert: Scalars['Boolean']['output'];
 };
 
@@ -142,8 +148,22 @@ export type MutationEnvironmentDeleteArgs = {
 };
 
 
+export type MutationServiceInstanceDeployV2Args = {
+  commitSha?: InputMaybe<Scalars['String']['input']>;
+  environmentId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
+};
+
+
 export type MutationServiceInstanceRedeployArgs = {
   environmentId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
+};
+
+
+export type MutationServiceInstanceUpdateArgs = {
+  environmentId?: InputMaybe<Scalars['String']['input']>;
+  input: ServiceInstanceUpdateInput;
   serviceId: Scalars['String']['input'];
 };
 
@@ -162,18 +182,51 @@ export type PageInfo = {
 
 export type Query = {
   __typename?: 'Query';
+  deployment: Deployment;
+  domains: AllDomains;
+  environment?: Maybe<Environment>;
   environments: QueryEnvironmentConnection;
   service: Service;
+  serviceInstance?: Maybe<ServiceInstance>;
+};
+
+
+export type QueryDeploymentArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type QueryDomainsArgs = {
+  environmentId: Scalars['String']['input'];
+  projectId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
+};
+
+
+export type QueryEnvironmentArgs = {
+  id: Scalars['String']['input'];
+  projectId?: InputMaybe<Scalars['String']['input']>;
 };
 
 
 export type QueryEnvironmentsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  before?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  isEphemeral?: InputMaybe<Scalars['Boolean']['input']>;
+  last?: InputMaybe<Scalars['Int']['input']>;
   projectId: Scalars['String']['input'];
 };
 
 
 export type QueryServiceArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type QueryServiceInstanceArgs = {
+  environmentId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
 };
 
 export type QueryEnvironmentConnection = {
@@ -209,9 +262,26 @@ export type ServiceDomain = {
 export type ServiceInstance = {
   __typename?: 'ServiceInstance';
   domains: AllDomains;
+  environmentId: Scalars['String']['output'];
   id: Scalars['ID']['output'];
   serviceId: Scalars['String']['output'];
+  source?: Maybe<ServiceSource>;
   startCommand: Scalars['String']['output'];
+};
+
+export type ServiceInstanceUpdateInput = {
+  source?: InputMaybe<ServiceSourceInput>;
+};
+
+export type ServiceSource = {
+  __typename?: 'ServiceSource';
+  image?: Maybe<Scalars['String']['output']>;
+  repo?: Maybe<Scalars['String']['output']>;
+};
+
+export type ServiceSourceInput = {
+  image?: InputMaybe<Scalars['String']['input']>;
+  repo?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type VariableCollectionUpsertInput = {
@@ -244,6 +314,15 @@ export type DeploymentTriggerUpdateMutationVariables = Exact<{
 
 export type DeploymentTriggerUpdateMutation = { __typename?: 'Mutation', deploymentTriggerUpdate: { __typename?: 'DeploymentTrigger', id: string } };
 
+export type ServiceInstanceDeployV2MutationVariables = Exact<{
+  commitSha?: InputMaybe<Scalars['String']['input']>;
+  environmentId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
+}>;
+
+
+export type ServiceInstanceDeployV2Mutation = { __typename?: 'Mutation', serviceInstanceDeployV2: string };
+
 export type ServiceInstanceRedeployMutationVariables = Exact<{
   environmentId: Scalars['String']['input'];
   serviceId: Scalars['String']['input'];
@@ -252,6 +331,15 @@ export type ServiceInstanceRedeployMutationVariables = Exact<{
 
 export type ServiceInstanceRedeployMutation = { __typename?: 'Mutation', serviceInstanceRedeploy: boolean };
 
+export type ServiceInstanceUpdateMutationVariables = Exact<{
+  environmentId?: InputMaybe<Scalars['String']['input']>;
+  input: ServiceInstanceUpdateInput;
+  serviceId: Scalars['String']['input'];
+}>;
+
+
+export type ServiceInstanceUpdateMutation = { __typename?: 'Mutation', serviceInstanceUpdate: boolean };
+
 export type VariableCollectionUpsertMutationVariables = Exact<{
   input: VariableCollectionUpsertInput;
 }>;
@@ -259,12 +347,46 @@ export type VariableCollectionUpsertMutationVariables = Exact<{
 
 export type VariableCollectionUpsertMutation = { __typename?: 'Mutation', variableCollectionUpsert: boolean };
 
+export type GetDeploymentQueryVariables = Exact<{
+  id: Scalars['String']['input'];
+}>;
+
+
+export type GetDeploymentQuery = { __typename?: 'Query', deployment: { __typename?: 'Deployment', id: string, status: string, createdAt?: string | null, staticUrl?: string | null, url?: string | null } };
+
+export type GetDomainsQueryVariables = Exact<{
+  environmentId: Scalars['String']['input'];
+  projectId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
+}>;
+
+
+export type GetDomainsQuery = { __typename?: 'Query', domains: { __typename?: 'AllDomains', serviceDomains: Array<{ __typename?: 'ServiceDomain', id: string, domain: string, suffix?: string | null, targetPort?: number | null }>, customDomains: Array<{ __typename?: 'CustomDomain', id: string, domain: string, targetPort?: number | null }> } };
+
+export type GetEnvironmentQueryVariables = Exact<{
+  id: Scalars['String']['input'];
+  projectId?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type GetEnvironmentQuery = { __typename?: 'Query', environment?: { __typename?: 'Environment', id: string, name: string, projectId: string, deploymentTriggers: { __typename?: 'EnvironmentDeploymentTriggersConnection', edges: Array<{ __typename?: 'EnvironmentDeploymentTriggersConnectionEdge', node: { __typename?: 'DeploymentTrigger', id: string, environmentId: string, branch: string, projectId: string } }> }, serviceInstances: { __typename?: 'EnvironmentServiceInstancesConnection', edges: Array<{ __typename?: 'EnvironmentServiceInstancesConnectionEdge', node: { __typename?: 'ServiceInstance', id: string, serviceId: string, domains: { __typename?: 'AllDomains', serviceDomains: Array<{ __typename?: 'ServiceDomain', domain: string, id: string }> } } }> } } | null };
+
 export type GetEnvironmentsQueryVariables = Exact<{
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
   projectId: Scalars['String']['input'];
 }>;
 
 
-export type GetEnvironmentsQuery = { __typename?: 'Query', environments: { __typename?: 'QueryEnvironmentConnection', edges: Array<{ __typename?: 'QueryEnvironmentConnectionEdge', node: { __typename?: 'Environment', id: string, name: string, deployments: { __typename?: 'EnvironmentDeploymentsConnection', edges: Array<{ __typename?: 'EnvironmentDeploymentsEdge', node: { __typename?: 'Deployment', id: string, status: string } }> }, serviceInstances: { __typename?: 'EnvironmentServiceInstancesConnection', edges: Array<{ __typename?: 'EnvironmentServiceInstancesConnectionEdge', node: { __typename?: 'ServiceInstance', id: string, serviceId: string, domains: { __typename?: 'AllDomains', serviceDomains: Array<{ __typename?: 'ServiceDomain', domain: string, id: string }> } } }> } } }> } };
+export type GetEnvironmentsQuery = { __typename?: 'Query', environments: { __typename?: 'QueryEnvironmentConnection', edges: Array<{ __typename?: 'QueryEnvironmentConnectionEdge', node: { __typename?: 'Environment', id: string, name: string, projectId: string } }>, pageInfo: { __typename?: 'PageInfo', endCursor?: string | null, hasNextPage: boolean } } };
+
+export type GetServiceInstanceQueryVariables = Exact<{
+  environmentId: Scalars['String']['input'];
+  serviceId: Scalars['String']['input'];
+}>;
+
+
+export type GetServiceInstanceQuery = { __typename?: 'Query', serviceInstance?: { __typename?: 'ServiceInstance', id: string, environmentId: string, serviceId: string, source?: { __typename?: 'ServiceSource', image?: string | null, repo?: string | null } | null } | null };
 
 export type GetServiceQueryVariables = Exact<{
   id: Scalars['String']['input'];
@@ -319,9 +441,27 @@ export const DeploymentTriggerUpdateDocument = gql`
   }
 }
     `;
+export const ServiceInstanceDeployV2Document = gql`
+    mutation ServiceInstanceDeployV2($commitSha: String, $environmentId: String!, $serviceId: String!) {
+  serviceInstanceDeployV2(
+    commitSha: $commitSha
+    environmentId: $environmentId
+    serviceId: $serviceId
+  )
+}
+    `;
 export const ServiceInstanceRedeployDocument = gql`
     mutation ServiceInstanceRedeploy($environmentId: String!, $serviceId: String!) {
   serviceInstanceRedeploy(environmentId: $environmentId, serviceId: $serviceId)
+}
+    `;
+export const ServiceInstanceUpdateDocument = gql`
+    mutation ServiceInstanceUpdate($environmentId: String, $input: ServiceInstanceUpdateInput!, $serviceId: String!) {
+  serviceInstanceUpdate(
+    environmentId: $environmentId
+    input: $input
+    serviceId: $serviceId
+  )
 }
     `;
 export const VariableCollectionUpsertDocument = gql`
@@ -329,36 +469,97 @@ export const VariableCollectionUpsertDocument = gql`
   variableCollectionUpsert(input: $input)
 }
     `;
+export const GetDeploymentDocument = gql`
+    query GetDeployment($id: String!) {
+  deployment(id: $id) {
+    id
+    status
+    createdAt
+    staticUrl
+    url
+  }
+}
+    `;
+export const GetDomainsDocument = gql`
+    query GetDomains($environmentId: String!, $projectId: String!, $serviceId: String!) {
+  domains(
+    environmentId: $environmentId
+    projectId: $projectId
+    serviceId: $serviceId
+  ) {
+    serviceDomains {
+      id
+      domain
+      suffix
+      targetPort
+    }
+    customDomains {
+      id
+      domain
+      targetPort
+    }
+  }
+}
+    `;
+export const GetEnvironmentDocument = gql`
+    query GetEnvironment($id: String!, $projectId: String) {
+  environment(id: $id, projectId: $projectId) {
+    id
+    name
+    projectId
+    deploymentTriggers {
+      edges {
+        node {
+          id
+          environmentId
+          branch
+          projectId
+        }
+      }
+    }
+    serviceInstances {
+      edges {
+        node {
+          id
+          domains {
+            serviceDomains {
+              domain
+              id
+            }
+          }
+          serviceId
+        }
+      }
+    }
+  }
+}
+    `;
 export const GetEnvironmentsDocument = gql`
-    query GetEnvironments($projectId: String!) {
-  environments(projectId: $projectId) {
+    query GetEnvironments($after: String, $first: Int, $projectId: String!) {
+  environments(after: $after, first: $first, projectId: $projectId) {
     edges {
       node {
         id
         name
-        deployments {
-          edges {
-            node {
-              id
-              status
-            }
-          }
-        }
-        serviceInstances {
-          edges {
-            node {
-              id
-              domains {
-                serviceDomains {
-                  domain
-                  id
-                }
-              }
-              serviceId
-            }
-          }
-        }
+        projectId
       }
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+    `;
+export const GetServiceInstanceDocument = gql`
+    query GetServiceInstance($environmentId: String!, $serviceId: String!) {
+  serviceInstance(environmentId: $environmentId, serviceId: $serviceId) {
+    id
+    environmentId
+    serviceId
+    source {
+      image
+      repo
     }
   }
 }
@@ -387,14 +588,32 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     DeploymentTriggerUpdate(variables: DeploymentTriggerUpdateMutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<DeploymentTriggerUpdateMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<DeploymentTriggerUpdateMutation>(DeploymentTriggerUpdateDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'DeploymentTriggerUpdate', 'mutation', variables);
     },
+    ServiceInstanceDeployV2(variables: ServiceInstanceDeployV2MutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<ServiceInstanceDeployV2Mutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<ServiceInstanceDeployV2Mutation>(ServiceInstanceDeployV2Document, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'ServiceInstanceDeployV2', 'mutation', variables);
+    },
     ServiceInstanceRedeploy(variables: ServiceInstanceRedeployMutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<ServiceInstanceRedeployMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<ServiceInstanceRedeployMutation>(ServiceInstanceRedeployDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'ServiceInstanceRedeploy', 'mutation', variables);
+    },
+    ServiceInstanceUpdate(variables: ServiceInstanceUpdateMutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<ServiceInstanceUpdateMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<ServiceInstanceUpdateMutation>(ServiceInstanceUpdateDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'ServiceInstanceUpdate', 'mutation', variables);
     },
     VariableCollectionUpsert(variables: VariableCollectionUpsertMutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<VariableCollectionUpsertMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<VariableCollectionUpsertMutation>(VariableCollectionUpsertDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'VariableCollectionUpsert', 'mutation', variables);
     },
+    GetDeployment(variables: GetDeploymentQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetDeploymentQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetDeploymentQuery>(GetDeploymentDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'GetDeployment', 'query', variables);
+    },
+    GetDomains(variables: GetDomainsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetDomainsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetDomainsQuery>(GetDomainsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'GetDomains', 'query', variables);
+    },
+    GetEnvironment(variables: GetEnvironmentQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetEnvironmentQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetEnvironmentQuery>(GetEnvironmentDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'GetEnvironment', 'query', variables);
+    },
     GetEnvironments(variables: GetEnvironmentsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetEnvironmentsQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetEnvironmentsQuery>(GetEnvironmentsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'GetEnvironments', 'query', variables);
+    },
+    GetServiceInstance(variables: GetServiceInstanceQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetServiceInstanceQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetServiceInstanceQuery>(GetServiceInstanceDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'GetServiceInstance', 'query', variables);
     },
     GetService(variables: GetServiceQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetServiceQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetServiceQuery>(GetServiceDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'GetService', 'query', variables);
